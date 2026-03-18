@@ -1,0 +1,1420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Demystifying OSPF LSAs | Deep Dive</title>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=DM+Serif+Display:ital@0;1&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ============================================================
+       CSS CUSTOM PROPERTIES — Design System
+    ============================================================ */
+    :root {
+      --bg:          #060A10;
+      --surface:     #0D1520;
+      --surface-2:   #131E2E;
+      --border:      #1E2F45;
+      --accent:      #00E5FF;
+      --accent-dim:  #00a8bb;
+      --accent-glow: rgba(0, 229, 255, 0.15);
+      --orange:      #FF6B35;
+      --green:       #39FF14;
+      --yellow:      #FFD700;
+      --text:        #C8D8E8;
+      --text-muted:  #566A80;
+      --text-bright: #EAF3FF;
+      --font-display: 'DM Serif Display', serif;
+      --font-ui:      'Syne', sans-serif;
+      --font-mono:    'Courier Prime', monospace;
+      --radius:       6px;
+      --glow: 0 0 24px rgba(0,229,255,0.2), 0 0 48px rgba(0,229,255,0.06);
+    }
+
+    /* ============================================================
+       RESET & BASE
+    ============================================================ */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-ui);
+      line-height: 1.7;
+      overflow-x: hidden;
+      cursor: default;
+    }
+
+    /* Subtle noise overlay for texture */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.4;
+    }
+
+    /* ============================================================
+       PROGRESS BAR
+    ============================================================ */
+    #progress-bar {
+      position: fixed;
+      top: 0; left: 0;
+      height: 3px;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--orange));
+      z-index: 1000;
+      transition: width 0.1s linear;
+      box-shadow: 0 0 8px var(--accent);
+    }
+
+    /* ============================================================
+       NAVIGATION
+    ============================================================ */
+    nav {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 900;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 1rem 2.5rem;
+      background: rgba(6, 10, 16, 0.85);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      letter-spacing: 0.08em;
+    }
+
+    .nav-brand {
+      color: var(--accent);
+      text-transform: uppercase;
+      font-weight: 700;
+    }
+
+    .nav-links {
+      display: flex;
+      gap: 2rem;
+      list-style: none;
+    }
+
+    .nav-links a {
+      color: var(--text-muted);
+      text-decoration: none;
+      text-transform: uppercase;
+      transition: color 0.2s;
+    }
+
+    .nav-links a:hover { color: var(--accent); }
+
+    /* ============================================================
+       HERO
+    ============================================================ */
+    .hero {
+      position: relative;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 8rem 2.5rem 4rem;
+      overflow: hidden;
+    }
+
+    /* Animated grid background */
+    .hero-grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(var(--border) 1px, transparent 1px),
+        linear-gradient(90deg, var(--border) 1px, transparent 1px);
+      background-size: 48px 48px;
+      opacity: 0.35;
+      mask-image: radial-gradient(ellipse 80% 60% at 50% 50%, black 30%, transparent 100%);
+    }
+
+    /* Glowing orbs */
+    .hero-orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(80px);
+      pointer-events: none;
+      animation: pulse 8s ease-in-out infinite alternate;
+    }
+    .hero-orb-1 {
+      width: 500px; height: 500px;
+      background: radial-gradient(circle, rgba(0,229,255,0.12), transparent 70%);
+      top: -100px; left: -100px;
+    }
+    .hero-orb-2 {
+      width: 400px; height: 400px;
+      background: radial-gradient(circle, rgba(255,107,53,0.10), transparent 70%);
+      bottom: 0; right: -50px;
+      animation-delay: -4s;
+    }
+
+    @keyframes pulse {
+      from { transform: scale(1) translate(0,0); opacity: 0.7; }
+      to   { transform: scale(1.1) translate(20px, 20px); opacity: 1; }
+    }
+
+    .hero-content {
+      position: relative;
+      z-index: 1;
+      max-width: 900px;
+    }
+
+    .hero-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.2em;
+      margin-bottom: 1.2rem;
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+
+    .hero-eyebrow::before {
+      content: '';
+      display: inline-block;
+      width: 32px; height: 1px;
+      background: var(--accent);
+    }
+
+    h1.hero-title {
+      font-family: var(--font-display);
+      font-size: clamp(2.8rem, 7vw, 5.5rem);
+      line-height: 1.08;
+      color: var(--text-bright);
+      margin-bottom: 1.5rem;
+    }
+
+    h1.hero-title em {
+      color: var(--accent);
+      font-style: italic;
+    }
+
+    .hero-subtitle {
+      font-size: 1.1rem;
+      color: var(--text-muted);
+      max-width: 560px;
+      line-height: 1.75;
+      margin-bottom: 2.5rem;
+    }
+
+    .hero-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+    }
+
+    .tag {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      padding: 0.3rem 0.8rem;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      border-radius: 2px;
+      transition: border-color 0.2s, color 0.2s;
+    }
+
+    .tag:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* Scroll indicator */
+    .scroll-hint {
+      position: absolute;
+      bottom: 2.5rem;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.4rem;
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      color: var(--text-muted);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    .scroll-hint-line {
+      width: 1px;
+      height: 40px;
+      background: linear-gradient(to bottom, var(--accent), transparent);
+      animation: scrollLine 2s ease-in-out infinite;
+    }
+
+    @keyframes scrollLine {
+      0%, 100% { opacity: 0.3; transform: scaleY(1); }
+      50% { opacity: 1; transform: scaleY(1.2); }
+    }
+
+    /* ============================================================
+       MAIN CONTENT WRAPPER
+    ============================================================ */
+    .container {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 0 2rem;
+    }
+
+    section { padding: 5rem 0; }
+
+    /* ============================================================
+       INTRO SECTION
+    ============================================================ */
+    .intro-block {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      padding: 2rem 2.5rem;
+      border-radius: var(--radius);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .intro-block::after {
+      content: '{ }';
+      position: absolute;
+      right: 1.5rem;
+      bottom: -0.5rem;
+      font-family: var(--font-mono);
+      font-size: 5rem;
+      color: var(--border);
+      pointer-events: none;
+      line-height: 1;
+    }
+
+    .intro-block p {
+      font-size: 1.05rem;
+      color: var(--text);
+      line-height: 1.8;
+    }
+
+    /* ============================================================
+       SECTION HEADINGS
+    ============================================================ */
+    .section-label {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.2em;
+      margin-bottom: 0.8rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .section-label::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    h2.section-title {
+      font-family: var(--font-display);
+      font-size: clamp(1.8rem, 4vw, 2.8rem);
+      color: var(--text-bright);
+      margin-bottom: 2.5rem;
+      line-height: 1.2;
+    }
+
+    /* ============================================================
+       LSA HEADER ANATOMY
+    ============================================================ */
+    .anatomy-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 1px;
+      background: var(--border);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      margin-top: 2rem;
+    }
+
+    .anatomy-item {
+      background: var(--surface);
+      padding: 1.2rem 1.4rem;
+      transition: background 0.2s;
+    }
+
+    .anatomy-item:hover { background: var(--surface-2); }
+
+    .anatomy-item-label {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      margin-bottom: 0.4rem;
+    }
+
+    .anatomy-item-desc {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    /* ============================================================
+       LSA TYPE CARDS
+    ============================================================ */
+    .lsa-cards { display: flex; flex-direction: column; gap: 3rem; }
+
+    .lsa-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      position: relative;
+      transition: transform 0.3s, box-shadow 0.3s;
+    }
+
+    .lsa-card:hover {
+      transform: translateY(-3px);
+      box-shadow: var(--glow);
+    }
+
+    /* Accent stripe on top */
+    .lsa-card::before {
+      content: '';
+      display: block;
+      height: 3px;
+      width: 100%;
+    }
+
+    .lsa-card[data-type="1"]::before { background: linear-gradient(90deg, var(--accent), #0099aa); }
+    .lsa-card[data-type="2"]::before { background: linear-gradient(90deg, var(--orange), #cc4400); }
+    .lsa-card[data-type="3"]::before { background: linear-gradient(90deg, var(--green), #22aa00); }
+    .lsa-card[data-type="4"]::before { background: linear-gradient(90deg, var(--yellow), #cc9900); }
+    .lsa-card[data-type="5"]::before { background: linear-gradient(90deg, #BB00FF, #8800cc); }
+
+    .lsa-card-header {
+      display: flex;
+      align-items: center;
+      gap: 1.5rem;
+      padding: 1.8rem 2rem 1.2rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .lsa-type-badge {
+      font-family: var(--font-display);
+      font-size: 2.5rem;
+      font-weight: bold;
+      line-height: 1;
+      min-width: 60px;
+      text-align: center;
+    }
+
+    .lsa-card[data-type="1"] .lsa-type-badge { color: var(--accent); }
+    .lsa-card[data-type="2"] .lsa-type-badge { color: var(--orange); }
+    .lsa-card[data-type="3"] .lsa-type-badge { color: var(--green); }
+    .lsa-card[data-type="4"] .lsa-type-badge { color: var(--yellow); }
+    .lsa-card[data-type="5"] .lsa-type-badge { color: #BB00FF; }
+
+    .lsa-card-title { flex: 1; }
+
+    .lsa-card-title h3 {
+      font-family: var(--font-display);
+      font-size: 1.5rem;
+      color: var(--text-bright);
+      margin-bottom: 0.2rem;
+    }
+
+    .lsa-scope-badge {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      padding: 0.2rem 0.6rem;
+      border-radius: 2px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+    }
+
+    .scope-intra  { background: rgba(0,229,255,0.1); color: var(--accent); border: 1px solid rgba(0,229,255,0.3); }
+    .scope-inter  { background: rgba(57,255,20,0.08); color: var(--green); border: 1px solid rgba(57,255,20,0.3); }
+    .scope-domain { background: rgba(187,0,255,0.1); color: #CC44FF; border: 1px solid rgba(187,0,255,0.3); }
+
+    .lsa-card-body { padding: 1.8rem 2rem; }
+
+    .lsa-description {
+      font-size: 0.97rem;
+      color: var(--text);
+      line-height: 1.8;
+      margin-bottom: 1.6rem;
+    }
+
+    /* Contents list */
+    .contents-label {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      margin-bottom: 0.8rem;
+    }
+
+    .contents-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+      margin-bottom: 1.8rem;
+    }
+
+    .contents-list li {
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      display: flex;
+      align-items: flex-start;
+      gap: 0.7rem;
+      padding: 0.45rem 0.8rem;
+      background: rgba(255,255,255,0.02);
+      border-radius: 4px;
+    }
+
+    .contents-list li::before {
+      content: '›';
+      color: var(--accent);
+      font-weight: bold;
+      margin-top: 1px;
+      flex-shrink: 0;
+    }
+
+    .lsa-card[data-type="2"] .contents-list li::before { color: var(--orange); }
+    .lsa-card[data-type="3"] .contents-list li::before { color: var(--green); }
+    .lsa-card[data-type="4"] .contents-list li::before { color: var(--yellow); }
+    .lsa-card[data-type="5"] .contents-list li::before { color: #BB00FF; }
+
+    /* ============================================================
+       CODE BLOCKS
+    ============================================================ */
+    .code-block {
+      background: #020609;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      margin-top: 1.2rem;
+    }
+
+    .code-block-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.6rem 1.2rem;
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .code-block-lang {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--text-muted);
+    }
+
+    .code-copy-btn {
+      font-family: var(--font-mono);
+      font-size: 0.62rem;
+      color: var(--text-muted);
+      background: none;
+      border: 1px solid var(--border);
+      padding: 0.2rem 0.6rem;
+      border-radius: 3px;
+      cursor: pointer;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      transition: color 0.2s, border-color 0.2s;
+    }
+
+    .code-copy-btn:hover { color: var(--accent); border-color: var(--accent); }
+    .code-copy-btn.copied { color: var(--green); border-color: var(--green); }
+
+    /* Traffic light dots */
+    .code-dots {
+      display: flex;
+      gap: 5px;
+      align-items: center;
+    }
+
+    .dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+    }
+
+    .dot-r { background: #FF5F57; }
+    .dot-y { background: #FEBC2E; }
+    .dot-g { background: #28C840; }
+
+    .code-block pre {
+      padding: 1.4rem 1.6rem;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      line-height: 1.75;
+      color: #8DB4CC;
+      white-space: pre;
+    }
+
+    /* Syntax coloring */
+    .c-keyword   { color: var(--accent); }
+    .c-comment   { color: #445560; font-style: italic; }
+    .c-value     { color: var(--orange); }
+    .c-string    { color: var(--green); }
+    .c-flag      { color: var(--yellow); }
+
+    /* ============================================================
+       COMMAND TABS
+    ============================================================ */
+    .cmd-block {
+      background: #020609;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      margin-top: 1.2rem;
+    }
+
+    .cmd-header {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.6rem 1.2rem;
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+    }
+
+    .cmd-header::before {
+      content: '$';
+      color: var(--green);
+      font-size: 0.8rem;
+    }
+
+    .cmd-body {
+      padding: 1rem 1.6rem;
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      color: var(--green);
+    }
+
+    /* ============================================================
+       TROUBLESHOOTING SECTION
+    ============================================================ */
+    .trouble-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 1.2rem;
+      margin-top: 2rem;
+    }
+
+    .trouble-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.5rem;
+      transition: border-color 0.25s, transform 0.25s;
+      cursor: default;
+    }
+
+    .trouble-card:hover {
+      border-color: var(--accent-dim);
+      transform: translateY(-2px);
+    }
+
+    .trouble-num {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      margin-bottom: 0.6rem;
+    }
+
+    .trouble-card h4 {
+      font-family: var(--font-ui);
+      font-weight: 700;
+      font-size: 0.95rem;
+      color: var(--text-bright);
+      margin-bottom: 0.6rem;
+    }
+
+    .trouble-card p {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      line-height: 1.6;
+      margin-bottom: 1rem;
+    }
+
+    .trouble-cmd {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--green);
+      background: rgba(57,255,20,0.05);
+      border: 1px solid rgba(57,255,20,0.15);
+      padding: 0.4rem 0.8rem;
+      border-radius: 4px;
+      display: inline-block;
+    }
+
+    /* Warning tip */
+    .tip-box {
+      background: rgba(255,107,53,0.06);
+      border: 1px solid rgba(255,107,53,0.3);
+      border-left: 3px solid var(--orange);
+      border-radius: var(--radius);
+      padding: 1rem 1.4rem;
+      margin-top: 1rem;
+      font-size: 0.85rem;
+      color: #cc8866;
+      line-height: 1.65;
+    }
+
+    .tip-box strong { color: var(--orange); }
+
+    /* Route codes table */
+    .route-codes {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      margin-top: 1.2rem;
+    }
+
+    .route-code-row {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      padding: 0.7rem 1.2rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+    }
+
+    .route-code-key {
+      min-width: 70px;
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .route-code-desc { color: var(--text-muted); font-size: 0.82rem; }
+
+    /* ============================================================
+       DIVIDER
+    ============================================================ */
+    .divider {
+      width: 100%;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--border), transparent);
+      margin: 1rem 0;
+    }
+
+    /* ============================================================
+       FOOTER
+    ============================================================ */
+    footer {
+      position: relative;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: 3rem 2.5rem 2rem;
+      text-align: center;
+      overflow: hidden;
+    }
+
+    footer::before {
+      content: 'OSPF';
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      font-family: var(--font-display);
+      font-size: 14rem;
+      color: rgba(255,255,255,0.02);
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    .footer-brand {
+      font-family: 'Britannia', 'Book Antiqua', Palatino, serif;
+      font-size: 1.1rem;
+      color: var(--text-muted);
+      letter-spacing: 0.06em;
+      margin-bottom: 0.4rem;
+    }
+
+    .footer-brand span { color: var(--accent); }
+
+    .footer-sub {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      color: #2E4055;
+      text-transform: uppercase;
+      letter-spacing: 0.15em;
+      margin-top: 0.8rem;
+    }
+
+    .footer-line {
+      width: 60px;
+      height: 1px;
+      background: var(--border);
+      margin: 1.2rem auto;
+    }
+
+    /* ============================================================
+       ANIMATIONS — Reveal on scroll
+    ============================================================ */
+    .reveal {
+      opacity: 0;
+      transform: translateY(28px);
+      transition: opacity 0.6s ease, transform 0.6s ease;
+    }
+
+    .reveal.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Hero reveal */
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(24px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .hero-eyebrow  { animation: fadeUp 0.7s 0.2s both; }
+    .hero-title    { animation: fadeUp 0.7s 0.4s both; }
+    .hero-subtitle { animation: fadeUp 0.7s 0.6s both; }
+    .hero-tags     { animation: fadeUp 0.7s 0.8s both; }
+
+    /* ============================================================
+       RESPONSIVE
+    ============================================================ */
+    @media (max-width: 720px) {
+      nav { padding: 0.9rem 1.2rem; }
+      .nav-links { display: none; }
+      .hero { padding: 7rem 1.4rem 4rem; }
+      .container { padding: 0 1.2rem; }
+      section { padding: 3.5rem 0; }
+      .anatomy-grid { grid-template-columns: 1fr 1fr; }
+      .lsa-card-header { flex-direction: column; align-items: flex-start; gap: 0.8rem; }
+      .trouble-grid { grid-template-columns: 1fr; }
+      .code-block pre { font-size: 0.74rem; }
+    }
+
+    @media (max-width: 420px) {
+      .anatomy-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- Reading progress bar -->
+  <div id="progress-bar"></div>
+
+  <!-- ============================================================
+       NAVIGATION
+  ============================================================ -->
+  <nav>
+    <span class="nav-brand">OSPF // LSA Reference</span>
+    <ul class="nav-links">
+      <li><a href="#anatomy">Anatomy</a></li>
+      <li><a href="#types">LSA Types</a></li>
+      <li><a href="#troubleshoot">Troubleshoot</a></li>
+    </ul>
+  </nav>
+
+  <!-- ============================================================
+       HERO
+  ============================================================ -->
+  <header class="hero">
+    <div class="hero-grid"></div>
+    <div class="hero-orb hero-orb-1"></div>
+    <div class="hero-orb hero-orb-2"></div>
+
+    <div class="hero-content container">
+      <div class="hero-eyebrow">Network Engineering · Interior Gateway Protocol</div>
+      <h1 class="hero-title">
+        Demystifying<br />
+        <em>OSPF LSAs</em>
+      </h1>
+      <p class="hero-subtitle">
+        A deep dive into Link State Advertisements — Types 1 to 5. 
+        Understand how OSPF routers exchange topology, build the LSDB, 
+        and compute the shortest path.
+      </p>
+      <div class="hero-tags">
+        <span class="tag">Type 1 · Router LSA</span>
+        <span class="tag">Type 2 · Network LSA</span>
+        <span class="tag">Type 3 · Summary LSA</span>
+        <span class="tag">Type 4 · ASBR Summary</span>
+        <span class="tag">Type 5 · AS External</span>
+        <span class="tag">Cisco IOS Commands</span>
+      </div>
+    </div>
+
+    <div class="scroll-hint">
+      <div class="scroll-hint-line"></div>
+      Scroll
+    </div>
+  </header>
+
+  <!-- ============================================================
+       INTRO
+  ============================================================ -->
+  <main>
+    <section>
+      <div class="container reveal">
+        <div class="intro-block">
+          <p>
+            Open Shortest Path First (OSPF) is one of the most widely used Interior Gateway Protocols 
+            (IGP) in enterprise networks. As a Link-State routing protocol, OSPF does not simply share 
+            routing tables with neighbors like Distance Vector protocols do. Instead, OSPF routers 
+            exchange <strong style="color:var(--accent)">Link State Advertisements (LSAs)</strong>.
+            Think of an LSA as a piece of a puzzle — every router generates its own pieces and shares 
+            them with the network. Once a router collects all the pieces, it builds the complete picture 
+            — the <strong style="color:var(--accent)">Link State Database (LSDB)</strong> — and uses 
+            the Dijkstra Shortest Path First (SPF) algorithm to calculate the best paths to every 
+            destination.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         LSA HEADER ANATOMY
+    ============================================================ -->
+    <section id="anatomy">
+      <div class="container reveal">
+        <div class="section-label">Common Structure</div>
+        <h2 class="section-title">The Anatomy of an LSA Header</h2>
+        <p style="color:var(--text-muted);font-size:.95rem;margin-bottom:1rem;">
+          Every LSA shares a common <strong style="color:var(--text)">20-byte header</strong>, 
+          regardless of its type. When you examine any LSA in the LSDB, you will always encounter 
+          these eight fields:
+        </p>
+        <div class="anatomy-grid">
+          <div class="anatomy-item">
+            <div class="anatomy-item-label">LS Age</div>
+            <div class="anatomy-item-desc">Time (in seconds) the LSA has been in the database. Max age is 3600 s (1 hour).</div>
+          </div>
+          <div class="anatomy-item">
+            <div class="anatomy-item-label">Options</div>
+            <div class="anatomy-item-desc">Capabilities supported by the router — e.g., E-bit for external routing.</div>
+          </div>
+          <div class="anatomy-item">
+            <div class="anatomy-item-label">LS Type</div>
+            <div class="anatomy-item-desc">The category of the LSA — 1, 2, 3, 4, or 5.</div>
+          </div>
+          <div class="anatomy-item">
+            <div class="anatomy-item-label">Link State ID</div>
+            <div class="anatomy-item-desc">An identifier whose meaning changes depending on the LSA type.</div>
+          </div>
+          <div class="anatomy-item">
+            <div class="anatomy-item-label">Advertising Router</div>
+            <div class="anatomy-item-desc">The Router ID (RID) of the router that originally generated the LSA.</div>
+          </div>
+          <div class="anatomy-item">
+            <div class="anatomy-item-label">LS Sequence Number</div>
+            <div class="anatomy-item-desc">Used to detect the most recent version of an LSA and avoid loops.</div>
+          </div>
+          <div class="anatomy-item">
+            <div class="anatomy-item-label">LS Checksum</div>
+            <div class="anatomy-item-desc">Verifies data integrity of the entire LSA.</div>
+          </div>
+          <div class="anatomy-item">
+            <div class="anatomy-item-label">Length</div>
+            <div class="anatomy-item-desc">Total length of the LSA payload in bytes.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         LSA TYPES
+    ============================================================ -->
+    <section id="types">
+      <div class="container">
+        <div class="section-label reveal">LSA Reference</div>
+        <h2 class="section-title reveal">LSA Types 1 — 5</h2>
+        <div class="lsa-cards">
+
+          <!-- ─── TYPE 1 ─────────────────────────────────────── -->
+          <div class="lsa-card reveal" data-type="1">
+            <div class="lsa-card-header">
+              <div class="lsa-type-badge">01</div>
+              <div class="lsa-card-title">
+                <h3>Router LSA</h3>
+                <span class="lsa-scope-badge scope-intra">Intra-Area Only</span>
+              </div>
+            </div>
+            <div class="lsa-card-body">
+              <p class="lsa-description">
+                The Router LSA is the <strong>fundamental building block</strong> of OSPF. Every single 
+                OSPF router generates a Type 1 LSA. It describes the router's active OSPF interfaces, 
+                their IP addresses, subnet masks, and the cost associated with them.
+                Type 1 LSAs are <strong>strictly Intra-area</strong> — they never cross an Area Border 
+                Router (ABR) and stay within the area they were generated in.
+              </p>
+
+              <div class="contents-label">Contents</div>
+              <ul class="contents-list">
+                <li>Router links: Point-to-Point, Transit networks, Stub networks, and Virtual Links</li>
+                <li>Metrics (Cost) of each link interface</li>
+                <li>Router flags — indicates if the router is an ABR, ASBR, or Virtual-Link endpoint</li>
+              </ul>
+
+              <div class="contents-label">Cisco IOS Command</div>
+              <div class="cmd-block">
+                <div class="cmd-header">ios · privileged exec</div>
+                <div class="cmd-body">show ip ospf database router</div>
+              </div>
+
+              <div class="contents-label" style="margin-top:1.4rem;">Dissecting the Output</div>
+              <div class="code-block">
+                <div class="code-block-header">
+                  <div class="code-dots"><div class="dot dot-r"></div><div class="dot dot-y"></div><div class="dot dot-g"></div></div>
+                  <span class="code-block-lang">IOS Output · Type 1</span>
+                  <button class="code-copy-btn" onclick="copyCode(this)">Copy</button>
+                </div>
+                <pre>OSPF Router with ID (<span class="c-value">1.1.1.1</span>) (Process ID <span class="c-value">1</span>)
+                Router Link States (Area <span class="c-value">0</span>)
+
+  LS age: <span class="c-value">142</span>
+  Options: (No TOS-capability, DC)
+  LS Type: <span class="c-flag">Router Links</span>               <span class="c-comment">&lt;-- Indicates Type 1 LSA</span>
+  Link State ID: <span class="c-value">1.1.1.1</span>              <span class="c-comment">&lt;-- The Router ID of the generator</span>
+  Advertising Router: <span class="c-value">1.1.1.1</span>         <span class="c-comment">&lt;-- The Router ID of the generator</span>
+  LS Seq Number: <span class="c-string">80000003</span>
+  Checksum: <span class="c-string">0x8C5D</span>
+  Length: <span class="c-value">60</span>
+  Number of Links: <span class="c-value">3</span>                  <span class="c-comment">&lt;-- How many OSPF interfaces this router has</span>
+
+    Link connected to: <span class="c-flag">a Transit Network</span>  <span class="c-comment">&lt;-- Link Type (Ethernet/Multi-access)</span>
+     (Link ID) Designated Router address: <span class="c-value">10.0.0.2</span> <span class="c-comment">&lt;-- IP of the DR on this segment</span>
+     (Link Data) Router Interface address: <span class="c-value">10.0.0.1</span> <span class="c-comment">&lt;-- IP of this router's interface</span>
+      Number of MTID metrics: <span class="c-value">0</span>
+       TOS 0 Metrics: <span class="c-value">10</span>              <span class="c-comment">&lt;-- OSPF Cost of this interface</span>
+
+    Link connected to: <span class="c-flag">a Stub Network</span> <span class="c-comment">&lt;-- Link Type (Loopback or passive interface)</span>
+     (Link ID) Network/subnet number: <span class="c-value">192.168.1.0</span>
+     (Link Data) Network Mask: <span class="c-value">255.255.255.0</span>
+      Number of MTID metrics: <span class="c-value">0</span>
+       TOS 0 Metrics: <span class="c-value">1</span>               <span class="c-comment">&lt;-- Cost</span></pre>
+              </div>
+            </div>
+          </div><!-- /type 1 -->
+
+          <!-- ─── TYPE 2 ─────────────────────────────────────── -->
+          <div class="lsa-card reveal" data-type="2">
+            <div class="lsa-card-header">
+              <div class="lsa-type-badge">02</div>
+              <div class="lsa-card-title">
+                <h3>Network LSA</h3>
+                <span class="lsa-scope-badge scope-intra">Intra-Area Only</span>
+              </div>
+            </div>
+            <div class="lsa-card-body">
+              <p class="lsa-description">
+                In multi-access networks (like Ethernet), routers elect a 
+                <strong>Designated Router (DR)</strong> to reduce LSA flooding. The DR generates 
+                the Type 2 Network LSA. It acts as a <em>"pseudo-node"</em> representing the 
+                transit network itself and lists all routers attached to that segment. Like Type 1, 
+                Type 2 LSAs are <strong>Intra-area only</strong>.
+              </p>
+
+              <div class="contents-label">Contents</div>
+              <ul class="contents-list">
+                <li>The subnet mask of the multi-access network</li>
+                <li>A list of Router IDs of all fully adjacent OSPF routers on that segment (including the DR itself)</li>
+              </ul>
+
+              <div class="contents-label">Cisco IOS Command</div>
+              <div class="cmd-block">
+                <div class="cmd-header">ios · privileged exec</div>
+                <div class="cmd-body">show ip ospf database network</div>
+              </div>
+
+              <div class="contents-label" style="margin-top:1.4rem;">Dissecting the Output</div>
+              <div class="code-block">
+                <div class="code-block-header">
+                  <div class="code-dots"><div class="dot dot-r"></div><div class="dot dot-y"></div><div class="dot dot-g"></div></div>
+                  <span class="code-block-lang">IOS Output · Type 2</span>
+                  <button class="code-copy-btn" onclick="copyCode(this)">Copy</button>
+                </div>
+                <pre>OSPF Router with ID (<span class="c-value">2.2.2.2</span>) (Process ID <span class="c-value">1</span>)
+                Net Link States (Area <span class="c-value">0</span>)
+
+  LS age: <span class="c-value">258</span>
+  Options: (No TOS-capability, DC)
+  LS Type: <span class="c-flag">Network Links</span>              <span class="c-comment">&lt;-- Indicates Type 2 LSA</span>
+  Link State ID: <span class="c-value">10.0.0.2</span>             <span class="c-comment">&lt;-- The IP address of the DR's interface</span>
+  Advertising Router: <span class="c-value">2.2.2.2</span>         <span class="c-comment">&lt;-- The Router ID of the DR</span>
+  LS Seq Number: <span class="c-string">80000001</span>
+  Checksum: <span class="c-string">0x54A2</span>
+  Length: <span class="c-value">32</span>
+  Network Mask: <span class="c-value">/24</span>                   <span class="c-comment">&lt;-- Subnet mask of the transit link</span>
+        Attached Router: <span class="c-value">2.2.2.2</span>      <span class="c-comment">&lt;-- RID of a router on segment (The DR)</span>
+        Attached Router: <span class="c-value">1.1.1.1</span>      <span class="c-comment">&lt;-- RID of a router on segment (A Drother)</span></pre>
+              </div>
+            </div>
+          </div><!-- /type 2 -->
+
+          <!-- ─── TYPE 3 ─────────────────────────────────────── -->
+          <div class="lsa-card reveal" data-type="3">
+            <div class="lsa-card-header">
+              <div class="lsa-type-badge">03</div>
+              <div class="lsa-card-title">
+                <h3>Summary LSA</h3>
+                <span class="lsa-scope-badge scope-inter">Inter-Area</span>
+              </div>
+            </div>
+            <div class="lsa-card-body">
+              <p class="lsa-description">
+                Because Type 1 and Type 2 LSAs cannot leave an area, OSPF uses Type 3 LSAs to share 
+                routing information between different areas. <strong>Area Border Routers (ABRs)</strong> 
+                take the topological information from one area, convert it into subnets (routes), and 
+                inject them into adjacent areas as Type 3 LSAs. It <strong>hides topology details</strong> 
+                — it only advertises the subnet and cost. If the LSA needs to traverse a third area, 
+                the next ABR regenerates a new Type 3 LSA.
+              </p>
+
+              <div class="contents-label">Contents</div>
+              <ul class="contents-list">
+                <li>Destination Network (Subnet)</li>
+                <li>Subnet Mask</li>
+                <li>Metric (Cost) to reach that network from the ABR</li>
+              </ul>
+
+              <div class="contents-label">Cisco IOS Command</div>
+              <div class="cmd-block">
+                <div class="cmd-header">ios · privileged exec</div>
+                <div class="cmd-body">show ip ospf database summary</div>
+              </div>
+
+              <div class="contents-label" style="margin-top:1.4rem;">Dissecting the Output</div>
+              <div class="code-block">
+                <div class="code-block-header">
+                  <div class="code-dots"><div class="dot dot-r"></div><div class="dot dot-y"></div><div class="dot dot-g"></div></div>
+                  <span class="code-block-lang">IOS Output · Type 3</span>
+                  <button class="code-copy-btn" onclick="copyCode(this)">Copy</button>
+                </div>
+                <pre>OSPF Router with ID (<span class="c-value">3.3.3.3</span>) (Process ID <span class="c-value">1</span>)
+                Summary Net Link States (Area <span class="c-value">1</span>)
+
+  LS age: <span class="c-value">412</span>
+  Options: (No TOS-capability, DC, Upward)
+  LS Type: <span class="c-flag">Summary Links(Network)</span>     <span class="c-comment">&lt;-- Indicates Type 3 LSA</span>
+  Link State ID: <span class="c-value">192.168.10.0</span>         <span class="c-comment">&lt;-- The Destination Subnet</span>
+  Advertising Router: <span class="c-value">2.2.2.2</span>         <span class="c-comment">&lt;-- The Router ID of the ABR advertising it</span>
+  LS Seq Number: <span class="c-string">80000004</span>
+  Checksum: <span class="c-string">0x9B1C</span>
+  Length: <span class="c-value">28</span>
+  Network Mask: <span class="c-value">/24</span>                   <span class="c-comment">&lt;-- Subnet mask of destination</span>
+        MTID: <span class="c-value">0</span>         Metric: <span class="c-value">20</span>    <span class="c-comment">&lt;-- Cost from the ABR to this subnet</span></pre>
+              </div>
+            </div>
+          </div><!-- /type 3 -->
+
+          <!-- ─── TYPE 4 ─────────────────────────────────────── -->
+          <div class="lsa-card reveal" data-type="4">
+            <div class="lsa-card-header">
+              <div class="lsa-type-badge">04</div>
+              <div class="lsa-card-title">
+                <h3>ASBR Summary LSA</h3>
+                <span class="lsa-scope-badge scope-inter">Inter-Area</span>
+              </div>
+            </div>
+            <div class="lsa-card-body">
+              <p class="lsa-description">
+                When a router redistributes routes from another protocol (like BGP or EIGRP) into OSPF, 
+                it becomes an <strong>Autonomous System Boundary Router (ASBR)</strong>. Routers in 
+                other areas need to know how to reach the ASBR. The ABR generates a Type 4 LSA to 
+                tell routers in other areas: <em>"Here is the cost to reach the ASBR, and I am your 
+                gateway to it."</em> Like Type 3, it is generated by an ABR and flooded 
+                Inter-area.
+              </p>
+
+              <div class="contents-label">Contents</div>
+              <ul class="contents-list">
+                <li>The Router ID of the ASBR</li>
+                <li>The metric (cost) to reach the ASBR from the ABR</li>
+                <li>Network Mask is always /0 — it is a host route to the ASBR's RID</li>
+              </ul>
+
+              <div class="contents-label">Cisco IOS Command</div>
+              <div class="cmd-block">
+                <div class="cmd-header">ios · privileged exec</div>
+                <div class="cmd-body">show ip ospf database asbr-summary</div>
+              </div>
+
+              <div class="contents-label" style="margin-top:1.4rem;">Dissecting the Output</div>
+              <div class="code-block">
+                <div class="code-block-header">
+                  <div class="code-dots"><div class="dot dot-r"></div><div class="dot dot-y"></div><div class="dot dot-g"></div></div>
+                  <span class="code-block-lang">IOS Output · Type 4</span>
+                  <button class="code-copy-btn" onclick="copyCode(this)">Copy</button>
+                </div>
+                <pre>OSPF Router with ID (<span class="c-value">3.3.3.3</span>) (Process ID <span class="c-value">1</span>)
+                Summary ASB Link States (Area <span class="c-value">1</span>)
+
+  LS age: <span class="c-value">87</span>
+  Options: (No TOS-capability, DC, Upward)
+  LS Type: <span class="c-flag">Summary Links(AS Boundary Router)</span> <span class="c-comment">&lt;-- Indicates Type 4 LSA</span>
+  Link State ID: <span class="c-value">5.5.5.5</span>              <span class="c-comment">&lt;-- The Router ID of the ASBR</span>
+  Advertising Router: <span class="c-value">2.2.2.2</span>         <span class="c-comment">&lt;-- The Router ID of the ABR</span>
+  LS Seq Number: <span class="c-string">80000002</span>
+  Checksum: <span class="c-string">0x3F88</span>
+  Length: <span class="c-value">28</span>
+  Network Mask: <span class="c-value">/0</span>                    <span class="c-comment">&lt;-- Always /0 for Type 4 (host route)</span>
+        MTID: <span class="c-value">0</span>         Metric: <span class="c-value">30</span>    <span class="c-comment">&lt;-- Cost from the ABR to the ASBR</span></pre>
+              </div>
+            </div>
+          </div><!-- /type 4 -->
+
+          <!-- ─── TYPE 5 ─────────────────────────────────────── -->
+          <div class="lsa-card reveal" data-type="5">
+            <div class="lsa-card-header">
+              <div class="lsa-type-badge">05</div>
+              <div class="lsa-card-title">
+                <h3>AS External LSA</h3>
+                <span class="lsa-scope-badge scope-domain">Domain-Wide</span>
+              </div>
+            </div>
+            <div class="lsa-card-body">
+              <p class="lsa-description">
+                Type 5 LSAs represent the <strong>actual external routes (subnets)</strong> redistributed 
+                into OSPF by the ASBR. Unlike Type 3 LSAs, which are regenerated by ABRs, Type 5 LSAs 
+                <strong>remain untouched</strong> as they flood throughout the entire OSPF routing domain. 
+                Their flooding scope is <em>Domain-wide</em>, except into Stub, Totally Stubby, or NSSA areas.
+              </p>
+
+              <div class="contents-label">Contents</div>
+              <ul class="contents-list">
+                <li>External Network (Subnet) and Mask</li>
+                <li><strong>Metric Type E2 (Default):</strong> The metric stays the same throughout the entire OSPF domain</li>
+                <li><strong>Metric Type E1:</strong> The metric increases as traffic traverses the OSPF domain (Internal cost + External cost)</li>
+                <li>External Metric (seed metric of the redistributed route)</li>
+                <li>Forwarding Address — usually 0.0.0.0, meaning "send traffic to the ASBR"</li>
+                <li>Route Tag — an optional administrative tag for policy use</li>
+              </ul>
+
+              <div class="contents-label">Cisco IOS Command</div>
+              <div class="cmd-block">
+                <div class="cmd-header">ios · privileged exec</div>
+                <div class="cmd-body">show ip ospf database external</div>
+              </div>
+
+              <div class="contents-label" style="margin-top:1.4rem;">Dissecting the Output</div>
+              <div class="code-block">
+                <div class="code-block-header">
+                  <div class="code-dots"><div class="dot dot-r"></div><div class="dot dot-y"></div><div class="dot dot-g"></div></div>
+                  <span class="code-block-lang">IOS Output · Type 5</span>
+                  <button class="code-copy-btn" onclick="copyCode(this)">Copy</button>
+                </div>
+                <pre>OSPF Router with ID (<span class="c-value">1.1.1.1</span>) (Process ID <span class="c-value">1</span>)
+                Type-5 AS External Link States
+
+  LS age: <span class="c-value">501</span>
+  Options: (No TOS-capability, DC, Upward)
+  LS Type: <span class="c-flag">AS External Link</span>           <span class="c-comment">&lt;-- Indicates Type 5 LSA</span>
+  Link State ID: <span class="c-value">172.16.0.0</span>           <span class="c-comment">&lt;-- The External Destination Subnet</span>
+  Advertising Router: <span class="c-value">5.5.5.5</span>         <span class="c-comment">&lt;-- Router ID of ASBR (does not change)</span>
+  LS Seq Number: <span class="c-string">80000001</span>
+  Checksum: <span class="c-string">0x1A2B</span>
+  Length: <span class="c-value">36</span>
+  Network Mask: <span class="c-value">/16</span>                   <span class="c-comment">&lt;-- Subnet mask of external route</span>
+        Metric Type: <span class="c-flag">2</span> (Larger than any link state path) <span class="c-comment">&lt;-- E2 Metric Type</span>
+        MTID: <span class="c-value">0</span>
+        Metric: <span class="c-value">20</span>                    <span class="c-comment">&lt;-- Seed metric of the external route</span>
+        Forward Address: <span class="c-value">0.0.0.0</span>      <span class="c-comment">&lt;-- Forward to Advertising Router (5.5.5.5)</span>
+        External Route Tag: <span class="c-value">0</span></pre>
+              </div>
+            </div>
+          </div><!-- /type 5 -->
+
+        </div><!-- /lsa-cards -->
+      </div>
+    </section>
+
+    <!-- ============================================================
+         TROUBLESHOOTING
+    ============================================================ -->
+    <section id="troubleshoot">
+      <div class="container">
+        <div class="section-label reveal">Verification &amp; Troubleshooting</div>
+        <h2 class="section-title reveal">Commands &amp; Logical Workflow</h2>
+
+        <p class="reveal" style="color:var(--text-muted);font-size:.97rem;margin-bottom:1.5rem;">
+          When troubleshooting OSPF LSAs, follow a logical path: verify neighbor states → verify 
+          database contents → check the routing table → debug if necessary.
+        </p>
+
+        <div class="trouble-grid">
+
+          <div class="trouble-card reveal">
+            <div class="trouble-num">Step 01</div>
+            <h4>High-Level Database Overview</h4>
+            <p>See a summary of all LSAs in the LSDB grouped by type. If an expected route is missing, check here first. If the LSA is absent entirely, the issue is at the originating router or a broken neighbor adjacency.</p>
+            <span class="trouble-cmd">show ip ospf database</span>
+          </div>
+
+          <div class="trouble-card reveal">
+            <div class="trouble-num">Step 02</div>
+            <h4>Verify Adjacencies</h4>
+            <p>LSAs cannot be exchanged if neighbors are not fully adjacent. Neighbors stuck in EXSTART or EXCHANGE usually indicate an MTU mismatch. Neighbors stuck in 2-WAY on Ethernet is normal if neither is a DR/BDR.</p>
+            <span class="trouble-cmd">show ip ospf neighbor</span>
+          </div>
+
+          <div class="trouble-card reveal">
+            <div class="trouble-num">Step 03</div>
+            <h4>Verify the Routing Table</h4>
+            <p>Check how LSAs translate into actual usable routes. If an LSA is present in the LSDB but absent from the routing table, you likely have an OSPF network type mismatch or an SPF calculation issue (such as a forwarding address issue in a Type 5 LSA).</p>
+            <span class="trouble-cmd">show ip route ospf</span>
+          </div>
+
+          <div class="trouble-card reveal">
+            <div class="trouble-num">Step 04</div>
+            <h4>Check LSA Aging &amp; SPF Stats</h4>
+            <p>See how often the SPF algorithm is running. Frequent SPF runs indicate an unstable network generating constant LSA updates — a sign of flapping interfaces or misconfigurations.</p>
+            <span class="trouble-cmd">show ip ospf statistics</span>
+          </div>
+
+          <div class="trouble-card reveal">
+            <div class="trouble-num">Step 05</div>
+            <h4>Clear the OSPF Process</h4>
+            <p>If the LSDB appears corrupt or you need to force routers to regenerate and re-exchange all LSAs. This will momentarily drop all OSPF adjacencies and disrupt traffic — use with caution in production.</p>
+            <span class="trouble-cmd">clear ip ospf process</span>
+          </div>
+
+          <div class="trouble-card reveal">
+            <div class="trouble-num">Step 06</div>
+            <h4>Debug LSA Flooding</h4>
+            <p>Troubleshoot in real-time and observe LSAs as they are created or received. Use with extreme caution in production — high LSA churn can spike router CPU. Always be ready to type undebug all.</p>
+            <span class="trouble-cmd">debug ip ospf lsa-generation</span>
+          </div>
+
+        </div>
+
+        <!-- Route codes reference -->
+        <div class="divider" style="margin-top:3rem;"></div>
+        <h3 class="reveal" style="font-family:var(--font-display);color:var(--text-bright);font-size:1.4rem;margin-top:2rem;margin-bottom:0.4rem;">
+          Routing Table Codes Reference
+        </h3>
+        <p class="reveal" style="color:var(--text-muted);font-size:.88rem;margin-bottom:0.5rem;">
+          Each OSPF LSA type maps to a specific route code in <code style="color:var(--accent);font-family:var(--font-mono);">show ip route ospf</code>:
+        </p>
+        <div class="route-codes reveal">
+          <div class="route-code-row">
+            <span class="route-code-key">O</span>
+            <span class="route-code-desc">Intra-area route — generated from Type 1 &amp; Type 2 LSAs</span>
+          </div>
+          <div class="route-code-row">
+            <span class="route-code-key">O IA</span>
+            <span class="route-code-desc">Inter-area route — generated from Type 3 Summary LSAs</span>
+          </div>
+          <div class="route-code-row">
+            <span class="route-code-key">O E1</span>
+            <span class="route-code-desc">External Type 1 — metric grows as it traverses OSPF domain (internal + external cost)</span>
+          </div>
+          <div class="route-code-row">
+            <span class="route-code-key">O E2</span>
+            <span class="route-code-desc">External Type 2 — metric remains constant across the entire OSPF domain (default)</span>
+          </div>
+        </div>
+
+        <!-- Debug warning -->
+        <div class="tip-box reveal" style="margin-top:2rem;">
+          <strong>⚠ Production Warning:</strong> Use <code style="font-family:var(--font-mono)">debug ip ospf flood</code> and 
+          <code style="font-family:var(--font-mono)">debug ip ospf lsa-generation</code> with extreme caution on live networks. 
+          High LSA churn can overwhelm a router's CPU. Always use <code style="font-family:var(--font-mono)">terminal monitor</code> 
+          and be ready to immediately run <code style="font-family:var(--font-mono)">undebug all</code> to stop the output.
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============================================================
+       FOOTER
+  ============================================================ -->
+  <footer>
+    <div class="footer-line"></div>
+    <div class="footer-brand">
+      Article written by <span>Dev</span>
+    </div>
+    <p class="footer-sub">OSPF LSA Deep Dive &nbsp;·&nbsp; Types 1–5 &nbsp;·&nbsp; Cisco IOS Reference</p>
+    <div class="footer-line"></div>
+  </footer>
+
+  <!-- ============================================================
+       JAVASCRIPT
+  ============================================================ -->
+  <script>
+    /* ── Reading progress bar ── */
+    const bar = document.getElementById('progress-bar');
+    window.addEventListener('scroll', () => {
+      const scrollTop = window.scrollY;
+      const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+      bar.style.width = (scrollTop / docHeight * 100) + '%';
+    });
+
+    /* ── Reveal on scroll (IntersectionObserver) ── */
+    const reveals = document.querySelectorAll('.reveal');
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('visible');
+          observer.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.1, rootMargin: '0px 0px -40px 0px' });
+
+    reveals.forEach(el => observer.observe(el));
+
+    /* ── Copy code button ── */
+    function copyCode(btn) {
+      const pre = btn.closest('.code-block').querySelector('pre');
+      // Strip HTML tags to get plain text
+      const text = pre.innerText || pre.textContent;
+      navigator.clipboard.writeText(text).then(() => {
+        btn.textContent = 'Copied!';
+        btn.classList.add('copied');
+        setTimeout(() => {
+          btn.textContent = 'Copy';
+          btn.classList.remove('copied');
+        }, 2000);
+      }).catch(() => {
+        btn.textContent = 'Error';
+        setTimeout(() => { btn.textContent = 'Copy'; }, 2000);
+      });
+    }
+
+    /* ── Staggered card reveal delays ── */
+    document.querySelectorAll('.anatomy-item').forEach((el, i) => {
+      el.style.transitionDelay = (i * 40) + 'ms';
+    });
+
+    document.querySelectorAll('.trouble-card').forEach((el, i) => {
+      el.style.transitionDelay = (i * 60) + 'ms';
+    });
+  </script>
+
+</body>
+</html>
